@@ -1,3 +1,5 @@
+<img src="./docs/assets/gondolier-icon.jpg" width="96" align="right" alt="Gondolier logo" />
+
 # Gondolier Kubernetes Operator
 
 [![CI](https://github.com/tonypoch/gondolier-operator/actions/workflows/ci.yml/badge.svg)](https://github.com/tonypoch/gondolier-operator/actions/workflows/ci.yml)

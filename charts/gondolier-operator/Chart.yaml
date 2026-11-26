@@ -4,6 +4,7 @@ description: Kubernetes Operator for the Gondolier Continuous Delivery Platform
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
+icon: https://raw.githubusercontent.com/tonypoch/gondolier-operator/main/docs/assets/gondolier-icon.jpg
 home: https://github.com/tonypoch/gondolier-operator
 sources:
   - https://github.com/tonypoch/gondolier-operator
