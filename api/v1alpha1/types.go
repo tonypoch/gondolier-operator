@@ -1,0 +1,109 @@
+package v1alpha1
+
+const (
+	Group   = "gondolier.io"
+	Version = "v1alpha1"
+	Kind    = "GondolierPlatform"
+	Plural  = "gondolierplatforms"
+)
+
+// GondolierPlatform is the top-level Custom Resource managing a Gondolier CD installation.
+type GondolierPlatform struct {
+	APIVersion string         `json:"apiVersion"`
+	Kind       string         `json:"kind"`
+	Metadata   ObjectMeta     `json:"metadata"`
+	Spec       PlatformSpec   `json:"spec"`
+	Status     PlatformStatus `json:"status,omitempty"`
+}
+
+// GondolierPlatformList is a list of GondolierPlatform resources.
+type GondolierPlatformList struct {
+	APIVersion string              `json:"apiVersion"`
+	Kind       string              `json:"kind"`
+	Items      []GondolierPlatform `json:"items"`
+}
+
+// ObjectMeta holds standard Kubernetes object metadata.
+type ObjectMeta struct {
+	Name        string            `json:"name"`
+	Namespace   string            `json:"namespace,omitempty"`
+	UID         string            `json:"uid,omitempty"`
+	Generation  int64             `json:"generation,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	Annotations map[string]string `json:"annotations,omitempty"`
+}
+
+// PlatformSpec defines the desired state of a Gondolier deployment.
+type PlatformSpec struct {
+	Mode               string                   `json:"mode,omitempty"` // "distributed" (default) or "monolith"
+	Image              string                   `json:"image,omitempty"`
+	ImagePullPolicy    string                   `json:"imagePullPolicy,omitempty"`
+	LogFormat          string                   `json:"logFormat,omitempty"`
+	LogLevel           string                   `json:"logLevel,omitempty"`
+	ShutdownTimeoutSec int                      `json:"shutdownTimeoutSec,omitempty"`
+	PostgresURL        string                   `json:"postgresUrl,omitempty"`
+	Security           SecuritySpec             `json:"security,omitempty"`
+	Services           map[string]ServiceConfig `json:"services,omitempty"`
+}
+
+// SecuritySpec configures security controls managed by the operator.
+type SecuritySpec struct {
+	ConsiglioEnabled   *bool  `json:"consiglioEnabled,omitempty"`
+	AuthEnabled        bool   `json:"authEnabled,omitempty"`
+	InternalHMACAuth   bool   `json:"internalHmacAuth,omitempty"`
+	EncryptionAtRest   bool   `json:"encryptionAtRest,omitempty"`
+	CORSAllowedOrigins string `json:"corsAllowedOrigins,omitempty"`
+	EgressAllowCIDRs   string `json:"egressAllowCidrs,omitempty"`
+	EgressAllowHosts   string `json:"egressAllowHosts,omitempty"`
+	AuditRetentionDays int    `json:"auditRetentionDays,omitempty"`
+	TLSExistingSecret  string `json:"tlsExistingSecret,omitempty"`
+	TLSClientAuth      string `json:"tlsClientAuth,omitempty"`
+}
+
+// ServiceConfig overrides replica count or enabled flag for an individual Gondolier microservice.
+type ServiceConfig struct {
+	Enabled  *bool  `json:"enabled,omitempty"`
+	Replicas *int32 `json:"replicas,omitempty"`
+}
+
+// Condition reports a Kubernetes-style status condition.
+type Condition struct {
+	Type               string `json:"type"`
+	Status             string `json:"status"` // True, False, Unknown
+	Reason             string `json:"reason,omitempty"`
+	Message            string `json:"message,omitempty"`
+	LastTransitionTime string `json:"lastTransitionTime,omitempty"`
+}
+
+// PlatformStatus reflects the observed state of a GondolierPlatform.
+type PlatformStatus struct {
+	Phase              string      `json:"phase,omitempty"` // Progressing, Ready, Degraded
+	ObservedGeneration int64       `json:"observedGeneration,omitempty"`
+	ReadyServices      int         `json:"readyServices"`
+	TotalServices      int         `json:"totalServices"`
+	SecretHash         string      `json:"secretHash,omitempty"`
+	ConfigHash         string      `json:"configHash,omitempty"`
+	LastReconcileTime  string      `json:"lastReconcileTime,omitempty"`
+	Conditions         []Condition `json:"conditions,omitempty"`
+}
+
+// ServiceDef describes one of the 11 Gondolier microservices.
+type ServiceDef struct {
+	Name string
+	Port int32
+}
+
+// DefaultServices lists all 11 Gondolier microservices and their canonical ports.
+var DefaultServices = []ServiceDef{
+	{Name: "piazza", Port: 7100},
+	{Name: "dogana", Port: 7101},
+	{Name: "doge", Port: 7102},
+	{Name: "vaporetto", Port: 7103},
+	{Name: "archivio", Port: 7104},
+	{Name: "campanile", Port: 7105},
+	{Name: "arsenale", Port: 7106},
+	{Name: "murano", Port: 7107},
+	{Name: "consiglio", Port: 7108},
+	{Name: "vedetta", Port: 7109},
+	{Name: "ancora", Port: 7110},
+}

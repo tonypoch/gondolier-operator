@@ -1,0 +1,22 @@
+apiVersion: gondolier.io/v1alpha1
+kind: GondolierPlatform
+metadata:
+  name: prod-cd
+  namespace: gondolier
+spec:
+  mode: distributed
+  image: gondolier:1.0.0
+  logFormat: json
+  logLevel: info
+  shutdownTimeoutSec: 15
+  security:
+    consiglioEnabled: true
+    authEnabled: true
+    internalHmacAuth: true
+    encryptionAtRest: true
+    auditRetentionDays: 30
+  services:
+    doge:
+      replicas: 2
+    dogana:
+      replicas: 2

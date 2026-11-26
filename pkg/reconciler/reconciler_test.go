@@ -1,0 +1,188 @@
+package reconciler
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"gondolier-operator/api/v1alpha1"
+	"gondolier-operator/pkg/k8s"
+)
+
+type fakeK8sStore struct {
+	mu       sync.Mutex
+	objects  map[string]map[string]any
+	statuses map[string]v1alpha1.PlatformStatus
+}
+
+func newFakeK8sServer(t *testing.T, platforms []v1alpha1.GondolierPlatform) (*httptest.Server, *fakeK8sStore) {
+	t.Helper()
+	st := &fakeK8sStore{
+		objects:  make(map[string]map[string]any),
+		statuses: make(map[string]v1alpha1.PlatformStatus),
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		st.mu.Lock()
+		defer st.mu.Unlock()
+
+		// List GondolierPlatforms
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/gondolierplatforms") {
+			_ = json.NewEncoder(w).Encode(v1alpha1.GondolierPlatformList{
+				APIVersion: "gondolier.io/v1alpha1",
+				Kind:       "GondolierPlatformList",
+				Items:      platforms,
+			})
+			return
+		}
+		// Status subresource patch
+		if r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/status") {
+			var body struct {
+				Status v1alpha1.PlatformStatus `json:"status"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			st.statuses[r.URL.Path] = body.Status
+			_ = json.NewEncoder(w).Encode(body)
+			return
+		}
+		// Generic GET / POST / PATCH on Secrets, ConfigMaps, Services, Deployments
+		switch r.Method {
+		case http.MethodGet:
+			obj, ok := st.objects[r.URL.Path]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(obj)
+		case http.MethodPost:
+			var obj map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&obj)
+			meta := obj["metadata"].(map[string]any)
+			name := meta["name"].(string)
+			if obj["kind"] == "Deployment" {
+				spec := obj["spec"].(map[string]any)
+				obj["status"] = map[string]any{"readyReplicas": spec["replicas"]}
+			}
+			st.objects[r.URL.Path+"/"+name] = obj
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(obj)
+		case http.MethodPatch:
+			var obj map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&obj)
+			if obj["kind"] == "Deployment" {
+				spec := obj["spec"].(map[string]any)
+				obj["status"] = map[string]any{"readyReplicas": spec["replicas"]}
+			}
+			st.objects[r.URL.Path] = obj
+			_ = json.NewEncoder(w).Encode(obj)
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+	return srv, st
+}
+
+func TestReconcileDistributedAndKeyRotation(t *testing.T) {
+	gp := v1alpha1.GondolierPlatform{
+		APIVersion: "gondolier.io/v1alpha1",
+		Kind:       "GondolierPlatform",
+		Metadata:   v1alpha1.ObjectMeta{Name: "prod", Namespace: "gondolier", UID: "uid-1234", Generation: 1},
+		Spec: v1alpha1.PlatformSpec{
+			Mode:               "distributed",
+			Image:              "gondolier:1.0.0",
+			ShutdownTimeoutSec: 15,
+			Security: v1alpha1.SecuritySpec{
+				AuthEnabled:      true,
+				InternalHMACAuth: true,
+				EncryptionAtRest: true,
+			},
+		},
+	}
+
+	srv, st := newFakeK8sServer(t, []v1alpha1.GondolierPlatform{gp})
+	defer srv.Close()
+
+	cli, err := k8s.NewClient(k8s.Config{BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := New(cli)
+
+	if err := rec.ReconcileAll(context.Background(), "gondolier"); err != nil {
+		t.Fatalf("ReconcileAll failed: %v", err)
+	}
+
+	// Verify 11 Deployments + 11 Services + 1 ConfigMap + 1 Secret = 24 objects
+	if len(st.objects) != 24 {
+		t.Fatalf("expected 24 managed resources, got %d", len(st.objects))
+	}
+	status := st.statuses["/apis/gondolier.io/v1alpha1/namespaces/gondolier/gondolierplatforms/prod/status"]
+	if status.Phase != "Ready" || status.ReadyServices != 11 || status.TotalServices != 11 {
+		t.Fatalf("expected Ready 11/11 status, got %+v", status)
+	}
+
+	// Capture initial encryption key.
+	secPath := "/api/v1/namespaces/gondolier/secrets/prod-secrets"
+	secData := st.objects[secPath]["data"].(map[string]any)
+	key1, _ := base64.StdEncoding.DecodeString(secData["GONDOLIER_ENCRYPTION_KEY"].(string))
+	if len(key1) == 0 {
+		t.Fatal("expected auto-generated GONDOLIER_ENCRYPTION_KEY")
+	}
+
+	// Idempotent re-reconcile must keep the exact same key.
+	if err := rec.Reconcile(context.Background(), gp); err != nil {
+		t.Fatal(err)
+	}
+	secData2 := st.objects[secPath]["data"].(map[string]any)
+	key1Again, _ := base64.StdEncoding.DecodeString(secData2["GONDOLIER_ENCRYPTION_KEY"].(string))
+	if string(key1Again) != string(key1) {
+		t.Fatalf("idempotent reconcile must not rotate key unexpectedly")
+	}
+
+	// Trigger explicit key rotation via annotation -> old key preserved in GONDOLIER_ENCRYPTION_OLD_KEYS.
+	gp.Metadata.Annotations = map[string]string{AnnotationRotateEncryptionKey: "rotate-2026-11"}
+	if err := rec.Reconcile(context.Background(), gp); err != nil {
+		t.Fatal(err)
+	}
+	secData3 := st.objects[secPath]["data"].(map[string]any)
+	key2, _ := base64.StdEncoding.DecodeString(secData3["GONDOLIER_ENCRYPTION_KEY"].(string))
+	oldKeys, _ := base64.StdEncoding.DecodeString(secData3["GONDOLIER_ENCRYPTION_OLD_KEYS"].(string))
+	if string(key2) == string(key1) {
+		t.Fatal("expected new encryption key after rotation")
+	}
+	if string(oldKeys) != string(key1) {
+		t.Fatalf("expected previous key preserved in GONDOLIER_ENCRYPTION_OLD_KEYS, got %q", string(oldKeys))
+	}
+}
+
+func TestReconcileMonolithMode(t *testing.T) {
+	gp := v1alpha1.GondolierPlatform{
+		APIVersion: "gondolier.io/v1alpha1",
+		Kind:       "GondolierPlatform",
+		Metadata:   v1alpha1.ObjectMeta{Name: "dev", Namespace: "default", UID: "uid-mono", Generation: 1},
+		Spec:       v1alpha1.PlatformSpec{Mode: "monolith"},
+	}
+	srv, st := newFakeK8sServer(t, []v1alpha1.GondolierPlatform{gp})
+	defer srv.Close()
+
+	cli, err := k8s.NewClient(k8s.Config{BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := New(cli).Reconcile(context.Background(), gp); err != nil {
+		t.Fatal(err)
+	}
+	// 1 Secret + 1 ConfigMap + 1 Service + 1 Deployment = 4 objects
+	if len(st.objects) != 4 {
+		t.Fatalf("expected 4 objects in monolith mode, got %d", len(st.objects))
+	}
+	status := st.statuses["/apis/gondolier.io/v1alpha1/namespaces/default/gondolierplatforms/dev/status"]
+	if status.Phase != "Ready" || status.ReadyServices != 1 || status.TotalServices != 1 {
+		t.Fatalf("unexpected monolith status: %+v", status)
+	}
+}
