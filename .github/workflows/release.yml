@@ -112,3 +112,23 @@ jobs:
       - name: Sign container image digest
         run: |
           cosign sign --yes "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}"
+
+  release-helm:
+    name: Package & Publish Operator Helm Chart to GHCR OCI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint and package operator Helm chart
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          helm lint ./charts/gondolier-operator
+          helm package ./charts/gondolier-operator --version "${VERSION}" --app-version "${VERSION}" --destination dist-charts
+
+      - name: Push operator Helm chart to GHCR OCI registry
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          REPO_OWNER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          helm push dist-charts/gondolier-operator-*.tgz "oci://ghcr.io/${REPO_OWNER}/charts"

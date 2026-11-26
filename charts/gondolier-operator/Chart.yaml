@@ -1,0 +1,14 @@
+apiVersion: v2
+name: gondolier-operator
+description: Kubernetes Operator for the Gondolier Continuous Delivery Platform
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/tonypoch/gondolier-operator
+sources:
+  - https://github.com/tonypoch/gondolier-operator
+keywords:
+  - gondolier
+  - operator
+  - continuous-delivery
+  - kubernetes

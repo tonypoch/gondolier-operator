@@ -40,3 +40,16 @@ jobs:
           make build
           ./bin/gondolier-operator --version
           docker build -t gondolier-operator:ci .
+
+  helm-lint:
+    name: Helm Chart Lint & Template Render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint and render operator Helm chart
+        run: |
+          helm lint ./charts/gondolier-operator
+          helm template gondolier-operator ./charts/gondolier-operator > /dev/null

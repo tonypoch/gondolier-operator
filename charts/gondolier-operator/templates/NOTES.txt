@@ -1,0 +1,19 @@
+Gondolier Kubernetes Operator has been installed in namespace {{ .Release.Namespace }}.
+
+1. Check operator pod status:
+   kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/name={{ include "gondolier-operator.name" . }}
+
+2. Create a GondolierPlatform Custom Resource:
+   kubectl apply -f - <<EOF
+   apiVersion: gondolier.io/v1alpha1
+   kind: GondolierPlatform
+   metadata:
+     name: prod-cd
+     namespace: gondolier
+   spec:
+     mode: distributed
+     image: ghcr.io/tonypoch/gondolier:1.0.0
+   EOF
+
+3. Watch platform readiness:
+   kubectl get gp -A

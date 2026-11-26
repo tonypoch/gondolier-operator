@@ -1,0 +1,39 @@
+{{- if .Values.rbac.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "gondolier-operator.fullname" . }}-role
+  labels:
+    {{- include "gondolier-operator.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["gondolier.io"]
+    resources: ["gondolierplatforms", "gondolierplatforms/status"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets", "services", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "gondolier-operator.fullname" . }}-rolebinding
+  labels:
+    {{- include "gondolier-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "gondolier-operator.fullname" . }}-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "gondolier-operator.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
