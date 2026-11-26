@@ -207,6 +207,9 @@ func (r *Reconciler) reconcileSecret(ctx context.Context, ns, secretName string,
 	if data["GONDOLIER_SESSION_SECRET"] == "" {
 		data["GONDOLIER_SESSION_SECRET"] = randomSecretHex(32)
 	}
+	if gp.Spec.Security.AuthEnabled && data["GONDOLIER_AUTH_TOKEN"] == "" {
+		data["GONDOLIER_AUTH_TOKEN"] = randomSecretHex(32)
+	}
 	if gp.Spec.Security.InternalHMACAuth && data["GONDOLIER_INTERNAL_AUTH_SECRET"] == "" {
 		data["GONDOLIER_INTERNAL_AUTH_SECRET"] = randomSecretHex(32)
 	}
@@ -370,7 +373,7 @@ func (r *Reconciler) reconcileMicroservice(ctx context.Context, ns, platformName
 		[]map[string]any{{"name": "http", "containerPort": svc.Port, "protocol": "TCP"}},
 		probeScheme, cmName, secretName, configHash, secretHash, gp.Spec.Security.TLSExistingSecret, labels, owners)
 
-	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/api/v1/namespaces/%s/deployments", ns), resName, depObj)
+	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments", ns), resName, depObj)
 	if err != nil {
 		return false, err
 	}
@@ -413,7 +416,7 @@ func (r *Reconciler) reconcileMonolith(ctx context.Context, ns, platformName, im
 	depObj := buildHardenedDeployment(resName, ns, 1, image, pullPolicy, []string{"serve"},
 		ports, probeScheme, cmName, secretName, configHash, secretHash, gp.Spec.Security.TLSExistingSecret, labels, owners)
 
-	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/api/v1/namespaces/%s/deployments", ns), resName, depObj)
+	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments", ns), resName, depObj)
 	if err != nil {
 		return false, err
 	}

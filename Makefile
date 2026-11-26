@@ -21,5 +21,8 @@ deploy: install-crd
 	kubectl apply -f config/manager/deployment.yaml
 	kubectl apply -f config/rbac/rbac.yaml
 
+e2e-k3d:
+	bash scripts/e2e-k3d.sh
+
 clean:
 	rm -rf bin
