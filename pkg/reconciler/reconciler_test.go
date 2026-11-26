@@ -186,3 +186,78 @@ func TestReconcileMonolithMode(t *testing.T) {
 		t.Fatalf("unexpected monolith status: %+v", status)
 	}
 }
+
+func TestReconcileFullParityAddons(t *testing.T) {
+	gp := v1alpha1.GondolierPlatform{
+		APIVersion: "gondolier.io/v1alpha1",
+		Kind:       "GondolierPlatform",
+		Metadata:   v1alpha1.ObjectMeta{Name: "full", Namespace: "gondolier", UID: "uid-full", Generation: 1},
+		Spec: v1alpha1.PlatformSpec{
+			Mode:  "distributed",
+			Image: "gondolier:1.0.0",
+			Ingress: v1alpha1.IngressSpec{
+				Enabled:       true,
+				ClassName:     "traefik",
+				UIHost:        "ui.gondolier.local",
+				APIHost:       "api.gondolier.local",
+				TLSSecretName: "gondolier-tls",
+			},
+			PostgreSQL: v1alpha1.PostgreSQLSpec{
+				Enabled:     true,
+				Database:    "gondolier",
+				Username:    "gondolier",
+				StorageSize: "2Gi",
+			},
+			Prometheus: v1alpha1.PrometheusSpec{
+				Enabled:        true,
+				Port:           9090,
+				ScrapeInterval: "5s",
+			},
+			Backup: v1alpha1.BackupSpec{
+				Enabled:       true,
+				Schedule:      "0 3 * * *",
+				RetentionDays: 14,
+				StorageSize:   "1Gi",
+			},
+		},
+	}
+
+	srv, st := newFakeK8sServer(t, []v1alpha1.GondolierPlatform{gp})
+	defer srv.Close()
+
+	cli, err := k8s.NewClient(k8s.Config{BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := New(cli).Reconcile(context.Background(), gp); err != nil {
+		t.Fatalf("Reconcile with full addons failed: %v", err)
+	}
+
+	expectedPaths := []string{
+		"/api/v1/namespaces/gondolier/persistentvolumeclaims/full-postgres-data",
+		"/api/v1/namespaces/gondolier/services/full-postgres",
+		"/apis/apps/v1/namespaces/gondolier/deployments/full-postgres",
+		"/api/v1/namespaces/gondolier/configmaps/full-prometheus-config",
+		"/api/v1/namespaces/gondolier/services/full-prometheus",
+		"/apis/apps/v1/namespaces/gondolier/deployments/full-prometheus",
+		"/apis/networking.k8s.io/v1/namespaces/gondolier/ingresses/full-ingress",
+		"/api/v1/namespaces/gondolier/persistentvolumeclaims/full-backup-pvc",
+		"/apis/batch/v1/namespaces/gondolier/cronjobs/full-backup",
+	}
+	for _, p := range expectedPaths {
+		if _, ok := st.objects[p]; !ok {
+			t.Errorf("expected addon resource %s to be created", p)
+		}
+	}
+
+	// Verify GONDOLIER_POSTGRES_URL wired in Secret and GONDOLIER_PROMETHEUS_URL wired in ConfigMap.
+	secData := st.objects["/api/v1/namespaces/gondolier/secrets/full-secrets"]["data"].(map[string]any)
+	pgURL, _ := base64.StdEncoding.DecodeString(secData["GONDOLIER_POSTGRES_URL"].(string))
+	if !strings.Contains(string(pgURL), "@full-postgres:5432/gondolier") {
+		t.Fatalf("unexpected GONDOLIER_POSTGRES_URL: %q", string(pgURL))
+	}
+	cmData := st.objects["/api/v1/namespaces/gondolier/configmaps/full-env"]["data"].(map[string]any)
+	if cmData["GONDOLIER_PROMETHEUS_URL"] != "http://full-prometheus:9090" {
+		t.Fatalf("unexpected GONDOLIER_PROMETHEUS_URL: %v", cmData["GONDOLIER_PROMETHEUS_URL"])
+	}
+}

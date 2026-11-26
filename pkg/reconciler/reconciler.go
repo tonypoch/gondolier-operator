@@ -89,6 +89,20 @@ func (r *Reconciler) Reconcile(ctx context.Context, gp v1alpha1.GondolierPlatfor
 		return r.updateDegraded(ctx, ns, gp, "ConfigMapReconcileFailed", err)
 	}
 
+	// 2b. Reconcile optional platform addons (PostgreSQL, Prometheus, Ingress, Backup CronJob).
+	if err := r.reconcilePostgreSQL(ctx, ns, name, secretName, gp, baseLabels, ownerRefs); err != nil {
+		return r.updateDegraded(ctx, ns, gp, "PostgreSQLReconcileFailed", err)
+	}
+	if err := r.reconcilePrometheus(ctx, ns, name, mode, gp, baseLabels, ownerRefs); err != nil {
+		return r.updateDegraded(ctx, ns, gp, "PrometheusReconcileFailed", err)
+	}
+	if err := r.reconcileIngress(ctx, ns, name, mode, gp, baseLabels, ownerRefs); err != nil {
+		return r.updateDegraded(ctx, ns, gp, "IngressReconcileFailed", err)
+	}
+	if err := r.reconcileBackupCronJob(ctx, ns, name, image, pullPolicy, cmName, secretName, gp, baseLabels, ownerRefs); err != nil {
+		return r.updateDegraded(ctx, ns, gp, "BackupReconcileFailed", err)
+	}
+
 	// 3. Reconcile Services & Deployments.
 	var (
 		totalServices int
@@ -218,6 +232,22 @@ func (r *Reconciler) reconcileSecret(ctx context.Context, ns, secretName string,
 	}
 	if gp.Spec.PostgresURL != "" {
 		data["GONDOLIER_POSTGRES_URL"] = gp.Spec.PostgresURL
+	} else if gp.Spec.PostgreSQL.Enabled {
+		pgUser := gp.Spec.PostgreSQL.Username
+		if pgUser == "" {
+			pgUser = "gondolier"
+		}
+		pgDB := gp.Spec.PostgreSQL.Database
+		if pgDB == "" {
+			pgDB = "gondolier"
+		}
+		if gp.Spec.PostgreSQL.Password != "" {
+			data["POSTGRES_PASSWORD"] = gp.Spec.PostgreSQL.Password
+		} else if data["POSTGRES_PASSWORD"] == "" {
+			data["POSTGRES_PASSWORD"] = randomSecretHex(16)
+		}
+		data["GONDOLIER_POSTGRES_URL"] = fmt.Sprintf("postgres://%s:%s@%s-postgres:5432/%s?sslmode=disable",
+			pgUser, data["POSTGRES_PASSWORD"], gp.Metadata.Name, pgDB)
 	}
 
 	// Support zero-downtime encryption key rotation via annotation `gondolier.io/rotate-encryption-key`.
@@ -311,6 +341,13 @@ func (r *Reconciler) reconcileConfigMap(ctx context.Context, ns, cmName, mode st
 			ca = "require"
 		}
 		data["GONDOLIER_TLS_CLIENT_AUTH"] = ca
+	}
+	if gp.Spec.Prometheus.Enabled {
+		promPort := gp.Spec.Prometheus.Port
+		if promPort <= 0 {
+			promPort = 9090
+		}
+		data["GONDOLIER_PROMETHEUS_URL"] = fmt.Sprintf("http://%s-prometheus:%d", gp.Metadata.Name, promPort)
 	}
 
 	for _, svc := range v1alpha1.DefaultServices {

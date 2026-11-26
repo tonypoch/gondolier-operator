@@ -43,7 +43,47 @@ type PlatformSpec struct {
 	ShutdownTimeoutSec int                      `json:"shutdownTimeoutSec,omitempty"`
 	PostgresURL        string                   `json:"postgresUrl,omitempty"`
 	Security           SecuritySpec             `json:"security,omitempty"`
+	Ingress            IngressSpec              `json:"ingress,omitempty"`
+	PostgreSQL         PostgreSQLSpec           `json:"postgresql,omitempty"`
+	Prometheus         PrometheusSpec           `json:"prometheus,omitempty"`
+	Backup             BackupSpec               `json:"backup,omitempty"`
 	Services           map[string]ServiceConfig `json:"services,omitempty"`
+}
+
+// IngressSpec configures an optional Kubernetes Ingress for Piazza UI and Dogana API.
+type IngressSpec struct {
+	Enabled       bool              `json:"enabled,omitempty"`
+	ClassName     string            `json:"className,omitempty"`
+	UIHost        string            `json:"uiHost,omitempty"`
+	APIHost       string            `json:"apiHost,omitempty"`
+	TLSSecretName string            `json:"tlsSecretName,omitempty"`
+	Annotations   map[string]string `json:"annotations,omitempty"`
+}
+
+// PostgreSQLSpec configures an optional operator-managed in-cluster PostgreSQL instance.
+type PostgreSQLSpec struct {
+	Enabled     bool   `json:"enabled,omitempty"`
+	Image       string `json:"image,omitempty"`
+	Database    string `json:"database,omitempty"`
+	Username    string `json:"username,omitempty"`
+	Password    string `json:"password,omitempty"`
+	StorageSize string `json:"storageSize,omitempty"`
+}
+
+// PrometheusSpec configures an optional in-cluster Prometheus server for Vedetta canary analysis.
+type PrometheusSpec struct {
+	Enabled        bool   `json:"enabled,omitempty"`
+	Image          string `json:"image,omitempty"`
+	Port           int32  `json:"port,omitempty"`
+	ScrapeInterval string `json:"scrapeInterval,omitempty"`
+}
+
+// BackupSpec configures a scheduled CronJob exporting signed Archivio backups.
+type BackupSpec struct {
+	Enabled       bool   `json:"enabled,omitempty"`
+	Schedule      string `json:"schedule,omitempty"`
+	RetentionDays int    `json:"retentionDays,omitempty"`
+	StorageSize   string `json:"storageSize,omitempty"`
 }
 
 // SecuritySpec configures security controls managed by the operator.

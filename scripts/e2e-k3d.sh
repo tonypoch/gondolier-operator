@@ -41,6 +41,23 @@ spec:
     internalHmacAuth: true
     encryptionAtRest: true
     auditRetentionDays: 7
+  ingress:
+    enabled: true
+    className: traefik
+    uiHost: e2e-ui.127.0.0.1.sslip.io
+    apiHost: e2e-api.127.0.0.1.sslip.io
+  postgresql:
+    enabled: true
+    database: gondolier
+    username: gondolier
+  prometheus:
+    enabled: true
+    port: 9090
+    scrapeInterval: 5s
+  backup:
+    enabled: true
+    schedule: "0 2 * * *"
+    retentionDays: 7
 EOF
 
 echo "[e2e] 3. Waiting for GondolierPlatform '${CR_NAME}' to reach Phase=Ready (11/11 services)..."
@@ -72,6 +89,18 @@ SESS_SEC="$(kubectl get secret "${CR_NAME}-secrets" -n "${E2E_NS}" -o jsonpath='
 [[ -n "${ENC_KEY_1}" && -n "${HMAC_SEC}" && -n "${SESS_SEC}" ]] || { echo "[e2e] ERROR: missing auto-generated secrets"; exit 1; }
 OWNER_KIND="$(kubectl get deployment "${CR_NAME}-doge" -n "${E2E_NS}" -o jsonpath='{.metadata.ownerReferences[0].kind}')"
 [[ "${OWNER_KIND}" == "GondolierPlatform" ]] || { echo "[e2e] ERROR: expected ownerReference GondolierPlatform, got ${OWNER_KIND}"; exit 1; }
+
+echo "[e2e] 4b. Verifying operator-managed addons (Ingress, PostgreSQL, Prometheus, Backup CronJob)..."
+kubectl get ingress "${CR_NAME}-ingress" -n "${E2E_NS}" >/dev/null
+kubectl get cronjob "${CR_NAME}-backup" -n "${E2E_NS}" >/dev/null
+kubectl rollout status deployment/"${CR_NAME}-postgres" -n "${E2E_NS}" --timeout=90s
+kubectl rollout status deployment/"${CR_NAME}-prometheus" -n "${E2E_NS}" --timeout=90s
+PG_URL="$(kubectl get secret "${CR_NAME}-secrets" -n "${E2E_NS}" -o jsonpath='{.data.GONDOLIER_POSTGRES_URL}' | base64 -d)"
+PROM_URL="$(kubectl get configmap "${CR_NAME}-env" -n "${E2E_NS}" -o jsonpath='{.data.GONDOLIER_PROMETHEUS_URL}')"
+[[ "${PG_URL}" == *"@${CR_NAME}-postgres:5432/"* && "${PROM_URL}" == "http://${CR_NAME}-prometheus:9090" ]] || {
+  echo "[e2e] ERROR: addon URLs not wired (PG_URL=${PG_URL}, PROM_URL=${PROM_URL})"
+  exit 1
+}
 
 echo "[e2e] 5. Verifying live platform API via gdl CLI inside dogana pod + Bearer auth + internal HMAC..."
 DOGANA_POD="$(kubectl get pods -n "${E2E_NS}" -l app.kubernetes.io/component=dogana -o jsonpath='{.items[0].metadata.name}')"

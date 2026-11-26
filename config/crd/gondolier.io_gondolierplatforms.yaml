@@ -87,6 +87,60 @@ spec:
                     tlsClientAuth:
                       type: string
                       enum: ["none", "request", "require"]
+                ingress:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    className:
+                      type: string
+                    uiHost:
+                      type: string
+                    apiHost:
+                      type: string
+                    tlsSecretName:
+                      type: string
+                    annotations:
+                      type: object
+                      additionalProperties:
+                        type: string
+                postgresql:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    image:
+                      type: string
+                    database:
+                      type: string
+                    username:
+                      type: string
+                    password:
+                      type: string
+                    storageSize:
+                      type: string
+                prometheus:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    image:
+                      type: string
+                    port:
+                      type: integer
+                    scrapeInterval:
+                      type: string
+                backup:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    schedule:
+                      type: string
+                    retentionDays:
+                      type: integer
+                    storageSize:
+                      type: string
                 services:
                   type: object
                   additionalProperties:
