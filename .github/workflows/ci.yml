@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Go Format, Vet, Race Tests & Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check gofmt
+        run: |
+          UNFMT=$(gofmt -l .)
+          if [ -n "$UNFMT" ]; then
+            echo "Unformatted files:"
+            echo "$UNFMT"
+            exit 1
+          fi
+
+      - name: Run go vet and race tests
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Build binary and Docker image
+        run: |
+          make build
+          ./bin/gondolier-operator --version
+          docker build -t gondolier-operator:ci .
