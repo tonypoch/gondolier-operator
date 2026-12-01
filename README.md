@@ -21,7 +21,7 @@
 ### 2.1 Install with Helm (Recommended)
 ```bash
 helm upgrade --install gondolier-operator oci://ghcr.io/tonypoch/charts/gondolier-operator \
-  --version 0.1.1 -n gondolier-system --create-namespace
+  --version 0.1.2 -n gondolier-system --create-namespace
 ```
 Or from a local checkout:
 ```bash
