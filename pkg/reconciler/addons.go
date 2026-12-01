@@ -135,7 +135,7 @@ func (r *Reconciler) reconcilePrometheus(ctx context.Context, ns, platformName, 
 
 	img := gp.Spec.Prometheus.Image
 	if img == "" {
-		img = "prom/prometheus:v2.55.1"
+		img = "prom/prometheus:v3.16.0"
 	}
 	port := gp.Spec.Prometheus.Port
 	if port <= 0 {

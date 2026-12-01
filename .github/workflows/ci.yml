@@ -41,6 +41,16 @@ jobs:
           ./bin/gondolier-operator --version
           docker build -t gondolier-operator:ci .
 
+      - name: Scan gondolier-operator:ci with Trivy (fail on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: gondolier-operator:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+
   helm-lint:
     name: Helm Chart Lint & Template Render
     runs-on: ubuntu-latest
