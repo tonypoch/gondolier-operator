@@ -70,6 +70,8 @@ spec:
                       type: boolean
                     authEnabled:
                       type: boolean
+                    anonymousRole:
+                      type: string
                     internalHmacAuth:
                       type: boolean
                     encryptionAtRest:
@@ -140,6 +142,27 @@ spec:
                     retentionDays:
                       type: integer
                     storageSize:
+                      type: string
+                oidc:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    providerType:
+                      type: string
+                    issuerUrl:
+                      type: string
+                    clientId:
+                      type: string
+                    clientSecret:
+                      type: string
+                    redirectUrl:
+                      type: string
+                    scopes:
+                      type: string
+                    groupsClaim:
+                      type: string
+                    adminGroup:
                       type: string
                 services:
                   type: object

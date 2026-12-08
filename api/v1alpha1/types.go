@@ -43,6 +43,7 @@ type PlatformSpec struct {
 	ShutdownTimeoutSec int                      `json:"shutdownTimeoutSec,omitempty"`
 	PostgresURL        string                   `json:"postgresUrl,omitempty"`
 	Security           SecuritySpec             `json:"security,omitempty"`
+	OIDC               OIDCSpec                 `json:"oidc,omitempty"`
 	Ingress            IngressSpec              `json:"ingress,omitempty"`
 	PostgreSQL         PostgreSQLSpec           `json:"postgresql,omitempty"`
 	Prometheus         PrometheusSpec           `json:"prometheus,omitempty"`
@@ -90,6 +91,7 @@ type BackupSpec struct {
 type SecuritySpec struct {
 	ConsiglioEnabled   *bool  `json:"consiglioEnabled,omitempty"`
 	AuthEnabled        bool   `json:"authEnabled,omitempty"`
+	AnonymousRole      string `json:"anonymousRole,omitempty"`
 	InternalHMACAuth   bool   `json:"internalHmacAuth,omitempty"`
 	EncryptionAtRest   bool   `json:"encryptionAtRest,omitempty"`
 	CORSAllowedOrigins string `json:"corsAllowedOrigins,omitempty"`
@@ -98,6 +100,19 @@ type SecuritySpec struct {
 	AuditRetentionDays int    `json:"auditRetentionDays,omitempty"`
 	TLSExistingSecret  string `json:"tlsExistingSecret,omitempty"`
 	TLSClientAuth      string `json:"tlsClientAuth,omitempty"`
+}
+
+// OIDCSpec configures OIDC/OAuth2 SSO (e.g., Dex, Keycloak, Okta, GitHub) for Dogana.
+type OIDCSpec struct {
+	Enabled      bool   `json:"enabled,omitempty"`
+	ProviderType string `json:"providerType,omitempty"`
+	IssuerURL    string `json:"issuerUrl,omitempty"`
+	ClientID     string `json:"clientId,omitempty"`
+	ClientSecret string `json:"clientSecret,omitempty"`
+	RedirectURL  string `json:"redirectUrl,omitempty"`
+	Scopes       string `json:"scopes,omitempty"`
+	GroupsClaim  string `json:"groupsClaim,omitempty"`
+	AdminGroup   string `json:"adminGroup,omitempty"`
 }
 
 // ServiceConfig overrides replica count or enabled flag for an individual Gondolier microservice.

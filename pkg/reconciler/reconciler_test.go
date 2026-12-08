@@ -219,6 +219,16 @@ func TestReconcileFullParityAddons(t *testing.T) {
 				RetentionDays: 14,
 				StorageSize:   "1Gi",
 			},
+			OIDC: v1alpha1.OIDCSpec{
+				Enabled:      true,
+				IssuerURL:    "http://dex.gondolier.svc.cluster.local:5556/dex",
+				ClientID:     "gondolier-client",
+				ClientSecret: "dex-super-secret",
+				RedirectURL:  "http://api.gondolier.local/auth/oidc/callback",
+				Scopes:       "openid profile email groups",
+				GroupsClaim:  "groups",
+				AdminGroup:   "admin",
+			},
 		},
 	}
 
@@ -259,5 +269,15 @@ func TestReconcileFullParityAddons(t *testing.T) {
 	cmData := st.objects["/api/v1/namespaces/gondolier/configmaps/full-env"]["data"].(map[string]any)
 	if cmData["GONDOLIER_PROMETHEUS_URL"] != "http://full-prometheus:9090" {
 		t.Fatalf("unexpected GONDOLIER_PROMETHEUS_URL: %v", cmData["GONDOLIER_PROMETHEUS_URL"])
+	}
+	if cmData["GONDOLIER_OIDC_ENABLED"] != "true" || cmData["GONDOLIER_OIDC_CLIENT_ID"] != "gondolier-client" {
+		t.Fatalf("expected OIDC ConfigMap keys, got: %v", cmData)
+	}
+	if _, leaked := cmData["GONDOLIER_OIDC_CLIENT_SECRET"]; leaked {
+		t.Fatalf("GONDOLIER_OIDC_CLIENT_SECRET must never be stored in ConfigMap")
+	}
+	oidcSec, _ := base64.StdEncoding.DecodeString(secData["GONDOLIER_OIDC_CLIENT_SECRET"].(string))
+	if string(oidcSec) != "dex-super-secret" {
+		t.Fatalf("expected GONDOLIER_OIDC_CLIENT_SECRET in Secret, got %q", string(oidcSec))
 	}
 }

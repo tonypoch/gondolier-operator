@@ -230,6 +230,9 @@ func (r *Reconciler) reconcileSecret(ctx context.Context, ns, secretName string,
 	if gp.Spec.Security.EncryptionAtRest && data["GONDOLIER_ENCRYPTION_KEY"] == "" {
 		data["GONDOLIER_ENCRYPTION_KEY"] = randomSecretB64(32)
 	}
+	if gp.Spec.OIDC.Enabled && gp.Spec.OIDC.ClientSecret != "" {
+		data["GONDOLIER_OIDC_CLIENT_SECRET"] = gp.Spec.OIDC.ClientSecret
+	}
 	if gp.Spec.PostgresURL != "" {
 		data["GONDOLIER_POSTGRES_URL"] = gp.Spec.PostgresURL
 	} else if gp.Spec.PostgreSQL.Enabled {
@@ -325,6 +328,35 @@ func (r *Reconciler) reconcileConfigMap(ctx context.Context, ns, cmName, mode st
 	}
 	if gp.Spec.Security.CORSAllowedOrigins != "" {
 		data["GONDOLIER_CORS_ALLOWED_ORIGINS"] = gp.Spec.Security.CORSAllowedOrigins
+	}
+	if gp.Spec.Security.AnonymousRole != "" {
+		data["GONDOLIER_ANONYMOUS_ROLE"] = gp.Spec.Security.AnonymousRole
+	}
+	if gp.Spec.OIDC.Enabled {
+		data["GONDOLIER_OIDC_ENABLED"] = "true"
+		pt := gp.Spec.OIDC.ProviderType
+		if pt == "" {
+			pt = "oidc"
+		}
+		data["GONDOLIER_OIDC_PROVIDER_TYPE"] = pt
+		if gp.Spec.OIDC.IssuerURL != "" {
+			data["GONDOLIER_OIDC_ISSUER_URL"] = gp.Spec.OIDC.IssuerURL
+		}
+		if gp.Spec.OIDC.ClientID != "" {
+			data["GONDOLIER_OIDC_CLIENT_ID"] = gp.Spec.OIDC.ClientID
+		}
+		if gp.Spec.OIDC.RedirectURL != "" {
+			data["GONDOLIER_OIDC_REDIRECT_URL"] = gp.Spec.OIDC.RedirectURL
+		}
+		if gp.Spec.OIDC.Scopes != "" {
+			data["GONDOLIER_OIDC_SCOPES"] = gp.Spec.OIDC.Scopes
+		}
+		if gp.Spec.OIDC.GroupsClaim != "" {
+			data["GONDOLIER_OIDC_GROUPS_CLAIM"] = gp.Spec.OIDC.GroupsClaim
+		}
+		if gp.Spec.OIDC.AdminGroup != "" {
+			data["GONDOLIER_OIDC_ADMIN_GROUP"] = gp.Spec.OIDC.AdminGroup
+		}
 	}
 	if gp.Spec.Security.EgressAllowCIDRs != "" {
 		data["GONDOLIER_EGRESS_ALLOW_CIDRS"] = gp.Spec.Security.EgressAllowCIDRs
