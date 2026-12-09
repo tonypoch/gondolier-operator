@@ -164,6 +164,32 @@ spec:
                       type: string
                     adminGroup:
                       type: string
+                tls:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    clientAuth:
+                      type: string
+                    existingSecret:
+                      type: string
+                    certManager:
+                      type: object
+                      properties:
+                        enabled:
+                          type: boolean
+                        issuerName:
+                          type: string
+                        issuerKind:
+                          type: string
+                        duration:
+                          type: string
+                        renewBefore:
+                          type: string
+                        dnsNames:
+                          type: array
+                          items:
+                            type: string
                 services:
                   type: object
                   additionalProperties:

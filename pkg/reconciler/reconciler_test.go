@@ -281,3 +281,71 @@ func TestReconcileFullParityAddons(t *testing.T) {
 		t.Fatalf("expected GONDOLIER_OIDC_CLIENT_SECRET in Secret, got %q", string(oidcSec))
 	}
 }
+
+func TestReconcileCertManagerMTLS(t *testing.T) {
+	gp := v1alpha1.GondolierPlatform{
+		Metadata: v1alpha1.ObjectMeta{Name: "sec", Namespace: "gondolier", UID: "uid-mtls", Generation: 1},
+		Spec: v1alpha1.PlatformSpec{
+			Mode:  "distributed",
+			Image: "gondolier:1.0.1",
+			TLS: v1alpha1.TLSSpec{
+				Enabled:    true,
+				ClientAuth: "require",
+				CertManager: v1alpha1.CertManagerSpec{
+					Enabled:  true,
+					DNSNames: []string{"cd.internal"},
+				},
+			},
+		},
+	}
+
+	srv, st := newFakeK8sServer(t, []v1alpha1.GondolierPlatform{gp})
+	defer srv.Close()
+
+	cli, err := k8s.NewClient(k8s.Config{BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := New(cli).Reconcile(context.Background(), gp); err != nil {
+		t.Fatalf("Reconcile with cert-manager mTLS failed: %v", err)
+	}
+
+	// Verify self-signed CA chain + internal mTLS Certificate were reconciled.
+	expectedCertPaths := []string{
+		"/apis/cert-manager.io/v1/namespaces/gondolier/issuers/sec-selfsigned-issuer",
+		"/apis/cert-manager.io/v1/namespaces/gondolier/certificates/sec-ca",
+		"/apis/cert-manager.io/v1/namespaces/gondolier/issuers/sec-ca-issuer",
+		"/apis/cert-manager.io/v1/namespaces/gondolier/certificates/sec-tls",
+	}
+	for _, p := range expectedCertPaths {
+		if _, ok := st.objects[p]; !ok {
+			t.Fatalf("expected cert-manager resource %s to be created", p)
+		}
+	}
+
+	certSpec := st.objects["/apis/cert-manager.io/v1/namespaces/gondolier/certificates/sec-tls"]["spec"].(map[string]any)
+	if certSpec["secretName"] != "sec-tls" {
+		t.Fatalf("expected secretName=sec-tls, got %v", certSpec["secretName"])
+	}
+	rawDNS, _ := json.Marshal(certSpec["dnsNames"])
+	for _, want := range []string{"localhost", "cd.internal", "sec-dogana.gondolier.svc.cluster.local", "sec-doge.gondolier.svc.cluster.local"} {
+		if !strings.Contains(string(rawDNS), want) {
+			t.Fatalf("expected SAN %q in Certificate dnsNames: %s", want, string(rawDNS))
+		}
+	}
+
+	// Verify ConfigMap wired https:// URLs and mTLS env vars.
+	cmData := st.objects["/api/v1/namespaces/gondolier/configmaps/sec-env"]["data"].(map[string]any)
+	if cmData["GONDOLIER_TLS_CLIENT_AUTH"] != "require" || cmData["GONDOLIER_TLS_CERT_FILE"] != "/etc/gondolier/tls/tls.crt" {
+		t.Fatalf("unexpected TLS ConfigMap data: %v", cmData)
+	}
+	if !strings.HasPrefix(cmData["GONDOLIER_DOGE_URL"].(string), "https://sec-doge:7102") {
+		t.Fatalf("expected https service URL, got %v", cmData["GONDOLIER_DOGE_URL"])
+	}
+
+	// Verify Deployment mounts sec-tls Secret.
+	rawDep, _ := json.Marshal(st.objects["/apis/apps/v1/namespaces/gondolier/deployments/sec-dogana"])
+	if !strings.Contains(string(rawDep), `"secretName":"sec-tls"`) || !strings.Contains(string(rawDep), `"scheme":"HTTPS"`) {
+		t.Fatalf("expected Deployment to mount sec-tls and use HTTPS probes")
+	}
+}

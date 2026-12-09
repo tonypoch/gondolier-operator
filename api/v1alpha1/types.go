@@ -43,6 +43,7 @@ type PlatformSpec struct {
 	ShutdownTimeoutSec int                      `json:"shutdownTimeoutSec,omitempty"`
 	PostgresURL        string                   `json:"postgresUrl,omitempty"`
 	Security           SecuritySpec             `json:"security,omitempty"`
+	TLS                TLSSpec                  `json:"tls,omitempty"`
 	OIDC               OIDCSpec                 `json:"oidc,omitempty"`
 	Ingress            IngressSpec              `json:"ingress,omitempty"`
 	PostgreSQL         PostgreSQLSpec           `json:"postgresql,omitempty"`
@@ -100,6 +101,24 @@ type SecuritySpec struct {
 	AuditRetentionDays int    `json:"auditRetentionDays,omitempty"`
 	TLSExistingSecret  string `json:"tlsExistingSecret,omitempty"`
 	TLSClientAuth      string `json:"tlsClientAuth,omitempty"`
+}
+
+// TLSSpec configures service-to-service TLS and mTLS (existing Secret or cert-manager).
+type TLSSpec struct {
+	Enabled        bool            `json:"enabled,omitempty"`
+	ClientAuth     string          `json:"clientAuth,omitempty"` // "none", "request", or "require" (default)
+	ExistingSecret string          `json:"existingSecret,omitempty"`
+	CertManager    CertManagerSpec `json:"certManager,omitempty"`
+}
+
+// CertManagerSpec configures automated internal mTLS certificate issuance & rotation via cert-manager.
+type CertManagerSpec struct {
+	Enabled     bool     `json:"enabled,omitempty"`
+	IssuerName  string   `json:"issuerName,omitempty"`
+	IssuerKind  string   `json:"issuerKind,omitempty"`  // "Issuer" (default) or "ClusterIssuer"
+	Duration    string   `json:"duration,omitempty"`    // default "2160h" (90d)
+	RenewBefore string   `json:"renewBefore,omitempty"` // default "360h" (15d)
+	DNSNames    []string `json:"dnsNames,omitempty"`
 }
 
 // OIDCSpec configures OIDC/OAuth2 SSO (e.g., Dex, Keycloak, Okta, GitHub) for Dogana.

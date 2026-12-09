@@ -89,7 +89,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, gp v1alpha1.GondolierPlatfor
 		return r.updateDegraded(ctx, ns, gp, "ConfigMapReconcileFailed", err)
 	}
 
-	// 2b. Reconcile optional platform addons (PostgreSQL, Prometheus, Ingress, Backup CronJob).
+	// 2b. Reconcile optional platform addons (cert-manager mTLS, PostgreSQL, Prometheus, Ingress, Backup CronJob).
+	if err := r.reconcileCertManagerTLS(ctx, ns, name, mode, gp, baseLabels, ownerRefs); err != nil {
+		return r.updateDegraded(ctx, ns, gp, "TLSReconcileFailed", err)
+	}
 	if err := r.reconcilePostgreSQL(ctx, ns, name, secretName, gp, baseLabels, ownerRefs); err != nil {
 		return r.updateDegraded(ctx, ns, gp, "PostgreSQLReconcileFailed", err)
 	}
@@ -291,8 +294,9 @@ func (r *Reconciler) reconcileSecret(ctx context.Context, ns, secretName string,
 }
 
 func (r *Reconciler) reconcileConfigMap(ctx context.Context, ns, cmName, mode string, gp v1alpha1.GondolierPlatform, labels map[string]string, owners []map[string]any) (string, error) {
+	tlsSecret := effectiveTLSSecret(gp)
 	scheme := "http"
-	if gp.Spec.Security.TLSExistingSecret != "" {
+	if tlsSecret != "" {
 		scheme = "https"
 	}
 	consiglioEnabled := true
@@ -364,15 +368,11 @@ func (r *Reconciler) reconcileConfigMap(ctx context.Context, ns, cmName, mode st
 	if gp.Spec.Security.EgressAllowHosts != "" {
 		data["GONDOLIER_EGRESS_ALLOW_HOSTS"] = gp.Spec.Security.EgressAllowHosts
 	}
-	if gp.Spec.Security.TLSExistingSecret != "" {
+	if tlsSecret != "" {
 		data["GONDOLIER_TLS_CERT_FILE"] = "/etc/gondolier/tls/tls.crt"
 		data["GONDOLIER_TLS_KEY_FILE"] = "/etc/gondolier/tls/tls.key"
 		data["GONDOLIER_TLS_CA_FILE"] = "/etc/gondolier/tls/ca.crt"
-		ca := gp.Spec.Security.TLSClientAuth
-		if ca == "" {
-			ca = "require"
-		}
-		data["GONDOLIER_TLS_CLIENT_AUTH"] = ca
+		data["GONDOLIER_TLS_CLIENT_AUTH"] = effectiveTLSClientAuth(gp)
 	}
 	if gp.Spec.Prometheus.Enabled {
 		promPort := gp.Spec.Prometheus.Port
@@ -412,8 +412,9 @@ func (r *Reconciler) reconcileConfigMap(ctx context.Context, ns, cmName, mode st
 func (r *Reconciler) reconcileMicroservice(ctx context.Context, ns, platformName string, svc v1alpha1.ServiceDef, replicas int32, image, pullPolicy, cmName, secretName, configHash, secretHash string, gp v1alpha1.GondolierPlatform, baseLabels map[string]string, owners []map[string]any) (bool, error) {
 	resName := platformName + "-" + svc.Name
 	labels := copyLabels(baseLabels, map[string]string{"app.kubernetes.io/component": svc.Name})
+	tlsSecret := effectiveTLSSecret(gp)
 	probeScheme := "HTTP"
-	if gp.Spec.Security.TLSExistingSecret != "" {
+	if tlsSecret != "" {
 		probeScheme = "HTTPS"
 	}
 
@@ -440,7 +441,7 @@ func (r *Reconciler) reconcileMicroservice(ctx context.Context, ns, platformName
 
 	depObj := buildHardenedDeployment(resName, ns, replicas, image, pullPolicy, []string{"service", svc.Name},
 		[]map[string]any{{"name": "http", "containerPort": svc.Port, "protocol": "TCP"}},
-		probeScheme, cmName, secretName, configHash, secretHash, gp.Spec.Security.TLSExistingSecret, labels, owners)
+		probeScheme, cmName, secretName, configHash, secretHash, tlsSecret, labels, owners)
 
 	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments", ns), resName, depObj)
 	if err != nil {
@@ -452,8 +453,9 @@ func (r *Reconciler) reconcileMicroservice(ctx context.Context, ns, platformName
 func (r *Reconciler) reconcileMonolith(ctx context.Context, ns, platformName, image, pullPolicy, cmName, secretName, configHash, secretHash string, gp v1alpha1.GondolierPlatform, baseLabels map[string]string, owners []map[string]any) (bool, error) {
 	resName := platformName + "-monolith"
 	labels := copyLabels(baseLabels, map[string]string{"app.kubernetes.io/component": "monolith"})
+	tlsSecret := effectiveTLSSecret(gp)
 	probeScheme := "HTTP"
-	if gp.Spec.Security.TLSExistingSecret != "" {
+	if tlsSecret != "" {
 		probeScheme = "HTTPS"
 	}
 
@@ -483,7 +485,7 @@ func (r *Reconciler) reconcileMonolith(ctx context.Context, ns, platformName, im
 	}
 
 	depObj := buildHardenedDeployment(resName, ns, 1, image, pullPolicy, []string{"serve"},
-		ports, probeScheme, cmName, secretName, configHash, secretHash, gp.Spec.Security.TLSExistingSecret, labels, owners)
+		ports, probeScheme, cmName, secretName, configHash, secretHash, tlsSecret, labels, owners)
 
 	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments", ns), resName, depObj)
 	if err != nil {
