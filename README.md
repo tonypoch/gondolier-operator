@@ -3,7 +3,9 @@
 # Gondolier Kubernetes Operator
 
 [![CI](https://github.com/tonypoch/gondolier-operator/actions/workflows/ci.yml/badge.svg)](https://github.com/tonypoch/gondolier-operator/actions/workflows/ci.yml)
-[![Release](https://github.com/tonypoch/gondolier-operator/actions/workflows/release.yml/badge.svg)](https://github.com/tonypoch/gondolier-operator/actions/workflows/release.yml)
+[![Security](https://github.com/tonypoch/gondolier-operator/actions/workflows/security.yml/badge.svg)](https://github.com/tonypoch/gondolier-operator/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/tonypoch/gondolier-operator/badge)](https://scorecard.dev/viewer/?uri=github.com/tonypoch/gondolier-operator)
+[![Release](https://img.shields.io/github/v/release/tonypoch/gondolier-operator)](https://github.com/tonypoch/gondolier-operator/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ## 1. Description
@@ -21,7 +23,7 @@
 ### 2.1 Install with Helm (Recommended)
 ```bash
 helm upgrade --install gondolier-operator oci://ghcr.io/tonypoch/charts/gondolier-operator \
-  --version 0.1.2 -n gondolier-system --create-namespace
+  --version 0.3.0 -n gondolier-system --create-namespace
 ```
 Or from a local checkout:
 ```bash
