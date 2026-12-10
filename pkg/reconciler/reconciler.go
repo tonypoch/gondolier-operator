@@ -593,7 +593,7 @@ func buildHardenedDeployment(name, ns string, replicas int32, image, pullPolicy 
 							},
 							"livenessProbe":  livenessProbe,
 							"readinessProbe": readinessProbe,
-							"volumeMounts": mounts,
+							"volumeMounts":   mounts,
 						},
 					},
 					"volumes": volumes,
