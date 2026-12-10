@@ -62,14 +62,17 @@ type IngressSpec struct {
 	Annotations   map[string]string `json:"annotations,omitempty"`
 }
 
-// PostgreSQLSpec configures an optional operator-managed in-cluster PostgreSQL instance.
+// PostgreSQLSpec configures either an operator-managed PostgreSQL instance or an external/HA
+// PostgreSQL Secret (e.g., CloudNativePG "<cluster>-app" Secret with key "uri").
 type PostgreSQLSpec struct {
-	Enabled     bool   `json:"enabled,omitempty"`
-	Image       string `json:"image,omitempty"`
-	Database    string `json:"database,omitempty"`
-	Username    string `json:"username,omitempty"`
-	Password    string `json:"password,omitempty"`
-	StorageSize string `json:"storageSize,omitempty"`
+	Enabled           bool   `json:"enabled,omitempty"`
+	Image             string `json:"image,omitempty"`
+	Database          string `json:"database,omitempty"`
+	Username          string `json:"username,omitempty"`
+	Password          string `json:"password,omitempty"`
+	StorageSize       string `json:"storageSize,omitempty"`
+	ExistingSecret    string `json:"existingSecret,omitempty"`
+	ExistingSecretKey string `json:"existingSecretKey,omitempty"`
 }
 
 // PrometheusSpec configures an optional in-cluster Prometheus server for Vedetta canary analysis.

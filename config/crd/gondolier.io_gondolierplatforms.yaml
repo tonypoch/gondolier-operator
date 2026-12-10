@@ -121,6 +121,10 @@ spec:
                       type: string
                     storageSize:
                       type: string
+                    existingSecret:
+                      type: string
+                    existingSecretKey:
+                      type: string
                 prometheus:
                   type: object
                   properties:
@@ -142,6 +146,10 @@ spec:
                     retentionDays:
                       type: integer
                     storageSize:
+                      type: string
+                    existingSecret:
+                      type: string
+                    existingSecretKey:
                       type: string
                 oidc:
                   type: object
