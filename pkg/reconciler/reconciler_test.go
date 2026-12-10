@@ -343,9 +343,34 @@ func TestReconcileCertManagerMTLS(t *testing.T) {
 		t.Fatalf("expected https service URL, got %v", cmData["GONDOLIER_DOGE_URL"])
 	}
 
-	// Verify Deployment mounts sec-tls Secret.
+	// Verify Deployment mounts sec-tls Secret and uses tcpSocket probes for strict mTLS (clientAuth=require).
 	rawDep, _ := json.Marshal(st.objects["/apis/apps/v1/namespaces/gondolier/deployments/sec-dogana"])
-	if !strings.Contains(string(rawDep), `"secretName":"sec-tls"`) || !strings.Contains(string(rawDep), `"scheme":"HTTPS"`) {
-		t.Fatalf("expected Deployment to mount sec-tls and use HTTPS probes")
+	if !strings.Contains(string(rawDep), `"secretName":"sec-tls"`) || !strings.Contains(string(rawDep), `"tcpSocket"`) {
+		t.Fatalf("expected Deployment to mount sec-tls and use tcpSocket probes for clientAuth=require: %s", string(rawDep))
+	}
+
+	// Verify bundled Prometheus switches to HTTPS + mTLS client certs when TLS is enabled.
+	gp.Spec.Prometheus.Enabled = true
+	if err := New(cli).Reconcile(context.Background(), gp); err != nil {
+		t.Fatalf("Reconcile with Prometheus + mTLS failed: %v", err)
+	}
+	promCM := st.objects["/api/v1/namespaces/gondolier/configmaps/sec-prometheus-config"]["data"].(map[string]any)
+	promYML, _ := promCM["prometheus.yml"].(string)
+	if !strings.Contains(promYML, "scheme: https") || !strings.Contains(promYML, "cert_file: /etc/gondolier/tls/tls.crt") {
+		t.Fatalf("expected Prometheus config to scrape via https + mTLS certs, got:\n%s", promYML)
+	}
+	rawPromDep, _ := json.Marshal(st.objects["/apis/apps/v1/namespaces/gondolier/deployments/sec-prometheus"])
+	if !strings.Contains(string(rawPromDep), `"secretName":"sec-tls"`) {
+		t.Fatalf("expected Prometheus Deployment to mount sec-tls Secret")
+	}
+
+	// Verify clientAuth=request uses HTTPS httpGet probes.
+	gp.Spec.TLS.ClientAuth = "request"
+	if err := New(cli).Reconcile(context.Background(), gp); err != nil {
+		t.Fatalf("Reconcile with clientAuth=request failed: %v", err)
+	}
+	rawDepReq, _ := json.Marshal(st.objects["/apis/apps/v1/namespaces/gondolier/deployments/sec-dogana"])
+	if !strings.Contains(string(rawDepReq), `"scheme":"HTTPS"`) {
+		t.Fatalf("expected Deployment to use HTTPS httpGet probes for clientAuth=request: %s", string(rawDepReq))
 	}
 }
