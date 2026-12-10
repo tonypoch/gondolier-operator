@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/tonypoch/gondolier-operator/compare/v0.2.1...v0.3.0) (2026-12-10)
+
+
+### Features
+
+* **postgres:** support external/HA PostgreSQL Secret (CloudNativePG) and clear stale TLS env keys ([#10](https://github.com/tonypoch/gondolier-operator/issues/10)) ([5982ae5](https://github.com/tonypoch/gondolier-operator/commit/5982ae572a09b4771830c16c458d94abfcaefe16))
+
+
+### Documentation
+
+* **security:** add SECURITY.md, OpenSSF Scorecard workflow, and README badges ([#12](https://github.com/tonypoch/gondolier-operator/issues/12)) ([ac9a3c2](https://github.com/tonypoch/gondolier-operator/commit/ac9a3c22df0f9b9d73eb0746bbce2b226776dda5))
+
 ## [0.2.1](https://github.com/tonypoch/gondolier-operator/compare/v0.2.0...v0.2.1) (2026-12-10)
 
 
