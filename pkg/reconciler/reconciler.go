@@ -236,7 +236,10 @@ func (r *Reconciler) reconcileSecret(ctx context.Context, ns, secretName string,
 	if gp.Spec.OIDC.Enabled && gp.Spec.OIDC.ClientSecret != "" {
 		data["GONDOLIER_OIDC_CLIENT_SECRET"] = gp.Spec.OIDC.ClientSecret
 	}
-	if gp.Spec.PostgresURL != "" {
+	if strings.TrimSpace(gp.Spec.PostgreSQL.ExistingSecret) != "" {
+		// External / HA PostgreSQL (e.g., CloudNativePG): injected directly via secretKeyRef on Pods.
+		delete(data, "GONDOLIER_POSTGRES_URL")
+	} else if gp.Spec.PostgresURL != "" {
 		data["GONDOLIER_POSTGRES_URL"] = gp.Spec.PostgresURL
 	} else if gp.Spec.PostgreSQL.Enabled {
 		pgUser := gp.Spec.PostgreSQL.Username
@@ -373,6 +376,12 @@ func (r *Reconciler) reconcileConfigMap(ctx context.Context, ns, cmName, mode st
 		data["GONDOLIER_TLS_KEY_FILE"] = "/etc/gondolier/tls/tls.key"
 		data["GONDOLIER_TLS_CA_FILE"] = "/etc/gondolier/tls/ca.crt"
 		data["GONDOLIER_TLS_CLIENT_AUTH"] = effectiveTLSClientAuth(gp)
+	} else {
+		// Explicitly clear TLS keys so JSON merge-patch removes stale TLS config when disabling TLS.
+		data["GONDOLIER_TLS_CERT_FILE"] = ""
+		data["GONDOLIER_TLS_KEY_FILE"] = ""
+		data["GONDOLIER_TLS_CA_FILE"] = ""
+		data["GONDOLIER_TLS_CLIENT_AUTH"] = ""
 	}
 	if gp.Spec.Prometheus.Enabled {
 		promPort := gp.Spec.Prometheus.Port
@@ -443,9 +452,10 @@ func (r *Reconciler) reconcileMicroservice(ctx context.Context, ns, platformName
 		return false, err
 	}
 
+	pgSecretName, pgSecretKey := externalPGSecret(gp)
 	depObj := buildHardenedDeployment(resName, ns, replicas, image, pullPolicy, []string{"service", svc.Name},
 		[]map[string]any{{"name": "http", "containerPort": svc.Port, "protocol": "TCP"}},
-		probeScheme, cmName, secretName, configHash, secretHash, tlsSecret, labels, owners)
+		probeScheme, cmName, secretName, configHash, secretHash, tlsSecret, pgSecretName, pgSecretKey, labels, owners)
 
 	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments", ns), resName, depObj)
 	if err != nil {
@@ -492,8 +502,9 @@ func (r *Reconciler) reconcileMonolith(ctx context.Context, ns, platformName, im
 		return false, err
 	}
 
+	pgSecretName, pgSecretKey := externalPGSecret(gp)
 	depObj := buildHardenedDeployment(resName, ns, 1, image, pullPolicy, []string{"serve"},
-		ports, probeScheme, cmName, secretName, configHash, secretHash, tlsSecret, labels, owners)
+		ports, probeScheme, cmName, secretName, configHash, secretHash, tlsSecret, pgSecretName, pgSecretKey, labels, owners)
 
 	applied, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments", ns), resName, depObj)
 	if err != nil {
@@ -502,7 +513,19 @@ func (r *Reconciler) reconcileMonolith(ctx context.Context, ns, platformName, im
 	return deploymentReady(applied, 1), nil
 }
 
-func buildHardenedDeployment(name, ns string, replicas int32, image, pullPolicy string, args []string, ports []map[string]any, probeScheme, cmName, secretName, configHash, secretHash, tlsSecret string, labels map[string]string, owners []map[string]any) map[string]any {
+func externalPGSecret(gp v1alpha1.GondolierPlatform) (name, key string) {
+	name = strings.TrimSpace(gp.Spec.PostgreSQL.ExistingSecret)
+	if name == "" {
+		return "", ""
+	}
+	key = strings.TrimSpace(gp.Spec.PostgreSQL.ExistingSecretKey)
+	if key == "" {
+		key = "uri" // CloudNativePG "<cluster>-app" Secret standard key
+	}
+	return name, key
+}
+
+func buildHardenedDeployment(name, ns string, replicas int32, image, pullPolicy string, args []string, ports []map[string]any, probeScheme, cmName, secretName, configHash, secretHash, tlsSecret, pgSecretName, pgSecretKey string, labels map[string]string, owners []map[string]any) map[string]any {
 	mounts := []map[string]any{
 		{"name": "data", "mountPath": "/var/lib/gondolier"},
 		{"name": "tmp", "mountPath": "/tmp"},
@@ -547,6 +570,39 @@ func buildHardenedDeployment(name, ns string, replicas int32, image, pullPolicy 
 		}
 	}
 
+	container := map[string]any{
+		"name":            name,
+		"image":           image,
+		"imagePullPolicy": pullPolicy,
+		"args":            args,
+		"ports":           ports,
+		"securityContext": map[string]any{
+			"allowPrivilegeEscalation": false,
+			"readOnlyRootFilesystem":   true,
+			"capabilities":             map[string]any{"drop": []string{"ALL"}},
+		},
+		"envFrom": []map[string]any{
+			{"configMapRef": map[string]any{"name": cmName}},
+			{"secretRef": map[string]any{"name": secretName}},
+		},
+		"livenessProbe":  livenessProbe,
+		"readinessProbe": readinessProbe,
+		"volumeMounts":   mounts,
+	}
+	if pgSecretName != "" {
+		container["env"] = []map[string]any{
+			{
+				"name": "GONDOLIER_POSTGRES_URL",
+				"valueFrom": map[string]any{
+					"secretKeyRef": map[string]any{
+						"name": pgSecretName,
+						"key":  pgSecretKey,
+					},
+				},
+			},
+		}
+	}
+
 	return map[string]any{
 		"apiVersion": "apps/v1",
 		"kind":       "Deployment",
@@ -575,28 +631,8 @@ func buildHardenedDeployment(name, ns string, replicas int32, image, pullPolicy 
 						"fsGroup":        1000,
 						"seccompProfile": map[string]any{"type": "RuntimeDefault"},
 					},
-					"containers": []map[string]any{
-						{
-							"name":            name,
-							"image":           image,
-							"imagePullPolicy": pullPolicy,
-							"args":            args,
-							"ports":           ports,
-							"securityContext": map[string]any{
-								"allowPrivilegeEscalation": false,
-								"readOnlyRootFilesystem":   true,
-								"capabilities":             map[string]any{"drop": []string{"ALL"}},
-							},
-							"envFrom": []map[string]any{
-								{"configMapRef": map[string]any{"name": cmName}},
-								{"secretRef": map[string]any{"name": secretName}},
-							},
-							"livenessProbe":  livenessProbe,
-							"readinessProbe": readinessProbe,
-							"volumeMounts":   mounts,
-						},
-					},
-					"volumes": volumes,
+					"containers": []map[string]any{container},
+					"volumes":    volumes,
 				},
 			},
 		},

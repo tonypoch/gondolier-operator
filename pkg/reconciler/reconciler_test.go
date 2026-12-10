@@ -374,3 +374,41 @@ func TestReconcileCertManagerMTLS(t *testing.T) {
 		t.Fatalf("expected Deployment to use HTTPS httpGet probes for clientAuth=request: %s", string(rawDepReq))
 	}
 }
+
+func TestReconcileExternalPostgreSQLSecret(t *testing.T) {
+	gp := v1alpha1.GondolierPlatform{
+		Metadata: v1alpha1.ObjectMeta{Name: "ha", Namespace: "gondolier", UID: "uid-cnpg", Generation: 1},
+		Spec: v1alpha1.PlatformSpec{
+			Mode:  "distributed",
+			Image: "gondolier:1.1.1",
+			PostgreSQL: v1alpha1.PostgreSQLSpec{
+				Enabled:        true,
+				ExistingSecret: "cnpg-gondolier-app",
+			},
+		},
+	}
+
+	srv, st := newFakeK8sServer(t, []v1alpha1.GondolierPlatform{gp})
+	defer srv.Close()
+
+	cli, err := k8s.NewClient(k8s.Config{BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := New(cli).Reconcile(context.Background(), gp); err != nil {
+		t.Fatalf("Reconcile with external PG Secret failed: %v", err)
+	}
+
+	// Must NOT deploy bundled single-pod Postgres when existingSecret is configured.
+	if _, exists := st.objects["/apis/apps/v1/namespaces/gondolier/deployments/ha-postgres"]; exists {
+		t.Fatalf("expected bundled postgres Deployment to be skipped when existingSecret is set")
+	}
+
+	// Must wire GONDOLIER_POSTGRES_URL via secretKeyRef to cnpg-gondolier-app[uri].
+	rawDep, _ := json.Marshal(st.objects["/apis/apps/v1/namespaces/gondolier/deployments/ha-dogana"])
+	if !strings.Contains(string(rawDep), `"name":"GONDOLIER_POSTGRES_URL"`) ||
+		!strings.Contains(string(rawDep), `"name":"cnpg-gondolier-app"`) ||
+		!strings.Contains(string(rawDep), `"key":"uri"`) {
+		t.Fatalf("expected Deployment to reference cnpg-gondolier-app[uri]: %s", string(rawDep))
+	}
+}

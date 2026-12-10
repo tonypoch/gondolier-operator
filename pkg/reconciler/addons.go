@@ -9,7 +9,7 @@ import (
 )
 
 func (r *Reconciler) reconcilePostgreSQL(ctx context.Context, ns, platformName, secretName string, gp v1alpha1.GondolierPlatform, baseLabels map[string]string, owners []map[string]any) error {
-	if !gp.Spec.PostgreSQL.Enabled {
+	if !gp.Spec.PostgreSQL.Enabled || strings.TrimSpace(gp.Spec.PostgreSQL.ExistingSecret) != "" {
 		return nil
 	}
 	resName := platformName + "-postgres"
