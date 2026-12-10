@@ -3,21 +3,28 @@
 ## Supported Versions
 
 | Version | Supported |
-| ------- | --------- |
-| 0.1.x   | Yes       |
+| --- | --- |
+| `0.3.x` | Yes |
+| `0.2.x` | Security fixes only |
+| `< 0.2` | No |
 
 ## Reporting a Vulnerability
 
-Please report security vulnerabilities privately via [GitHub Security Advisories](https://github.com/tonypoch/gondolier-operator/security/advisories/new).
+Please **do not** open a public GitHub issue for suspected security vulnerabilities.
 
-Do not open public issues for undisclosed security vulnerabilities. Include:
-- Affected CRD field, controller component, or RBAC rule.
-- Steps to reproduce and potential impact.
+Report vulnerabilities privately using GitHub Security Advisories:
+- https://github.com/tonypoch/gondolier-operator/security/advisories/new
 
-You will receive an acknowledgment within 72 hours.
+Please include:
+- Affected version (`gondolier-operator --version` / Helm chart version)
+- Reproduction steps or proof-of-concept manifest
+- Potential impact and any suggested remediation
 
-## Built-in Security Controls
+We aim to acknowledge reports within **48 hours** and provide an initial triage and remediation timeline within **5 business days**.
 
-- Zero external Go runtime dependencies (Go standard library only).
-- Non-root, read-only root filesystem, `RuntimeDefault` seccomp, and `ALL` capabilities dropped for both the operator and all managed Gondolier pods.
-- Container images scanned with Trivy (`HIGH`/`CRITICAL` gate) and signed with Cosign + SPDX SBOM.
+## Supply-Chain & Security Controls
+
+- **Zero external Go runtime dependencies** (Go standard library only).
+- **Signed releases:** All container images (`ghcr.io/tonypoch/gondolier-operator`) and release checksums are signed keyless with Sigstore Cosign OIDC and accompanied by SPDX SBOMs.
+- **Automated CI security gates:** Trivy container & IaC scanning (`HIGH,CRITICAL`), CodeQL (Go), `gosec`, Gitleaks, `zizmor`, and OpenSSF Scorecard with all GitHub Actions pinned to 40-char commit SHAs.
+- **Hardened reconciled workloads:** Managed Gondolier pods run with `runAsNonRoot: true`, `readOnlyRootFilesystem: true`, `RuntimeDefault` seccomp, `capabilities.drop: ["ALL"]`, `cert-manager` strict mTLS, and CloudNativePG external Secret support.
