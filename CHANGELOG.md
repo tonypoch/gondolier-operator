@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/tonypoch/gondolier-operator/compare/v0.2.0...v0.2.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **tls:** use tcpSocket probes for strict mTLS and configure HTTPS scrape on bundled Prometheus ([#2](https://github.com/tonypoch/gondolier-operator/issues/2)) ([4727603](https://github.com/tonypoch/gondolier-operator/commit/47276031453b59abc2da9820e7edc6a1fd97febe))
+
 ## [0.2.0](https://github.com/tonypoch/gondolier-operator/compare/gondolier-operator-v0.1.2...gondolier-operator-v0.2.0) (2026-12-09)
 
 
