@@ -415,7 +415,11 @@ func (r *Reconciler) reconcileMicroservice(ctx context.Context, ns, platformName
 	tlsSecret := effectiveTLSSecret(gp)
 	probeScheme := "HTTP"
 	if tlsSecret != "" {
-		probeScheme = "HTTPS"
+		if strings.EqualFold(effectiveTLSClientAuth(gp), "require") {
+			probeScheme = "TCP"
+		} else {
+			probeScheme = "HTTPS"
+		}
 	}
 
 	svcObj := map[string]any{
@@ -456,7 +460,11 @@ func (r *Reconciler) reconcileMonolith(ctx context.Context, ns, platformName, im
 	tlsSecret := effectiveTLSSecret(gp)
 	probeScheme := "HTTP"
 	if tlsSecret != "" {
-		probeScheme = "HTTPS"
+		if strings.EqualFold(effectiveTLSClientAuth(gp), "require") {
+			probeScheme = "TCP"
+		} else {
+			probeScheme = "HTTPS"
+		}
 	}
 
 	ports := make([]map[string]any, 0, len(v1alpha1.DefaultServices))
@@ -513,6 +521,32 @@ func buildHardenedDeployment(name, ns string, replicas int32, image, pullPolicy 
 		probePort = "dogana"
 	}
 
+	var livenessProbe, readinessProbe map[string]any
+	if probeScheme == "TCP" {
+		// Kubelet cannot present client TLS certificates on httpGet probes; use tcpSocket for strict mTLS.
+		livenessProbe = map[string]any{
+			"tcpSocket":           map[string]any{"port": probePort},
+			"initialDelaySeconds": 5,
+			"periodSeconds":       10,
+		}
+		readinessProbe = map[string]any{
+			"tcpSocket":           map[string]any{"port": probePort},
+			"initialDelaySeconds": 3,
+			"periodSeconds":       5,
+		}
+	} else {
+		livenessProbe = map[string]any{
+			"httpGet":             map[string]any{"path": "/health", "port": probePort, "scheme": probeScheme},
+			"initialDelaySeconds": 5,
+			"periodSeconds":       10,
+		}
+		readinessProbe = map[string]any{
+			"httpGet":             map[string]any{"path": "/health", "port": probePort, "scheme": probeScheme},
+			"initialDelaySeconds": 3,
+			"periodSeconds":       5,
+		}
+	}
+
 	return map[string]any{
 		"apiVersion": "apps/v1",
 		"kind":       "Deployment",
@@ -557,17 +591,9 @@ func buildHardenedDeployment(name, ns string, replicas int32, image, pullPolicy 
 								{"configMapRef": map[string]any{"name": cmName}},
 								{"secretRef": map[string]any{"name": secretName}},
 							},
-							"livenessProbe": map[string]any{
-								"httpGet":             map[string]any{"path": "/health", "port": probePort, "scheme": probeScheme},
-								"initialDelaySeconds": 5,
-								"periodSeconds":       10,
-							},
-							"readinessProbe": map[string]any{
-								"httpGet":             map[string]any{"path": "/health", "port": probePort, "scheme": probeScheme},
-								"initialDelaySeconds": 3,
-								"periodSeconds":       5,
-							},
-							"volumeMounts": mounts,
+							"livenessProbe":  livenessProbe,
+							"readinessProbe": readinessProbe,
+							"volumeMounts":   mounts,
 						},
 					},
 					"volumes": volumes,

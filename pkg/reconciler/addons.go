@@ -156,10 +156,20 @@ func (r *Reconciler) reconcilePrometheus(ctx context.Context, ns, platformName, 
 			targets = append(targets, fmt.Sprintf("'%s-%s:%d'", platformName, s.Name, s.Port))
 		}
 	}
-	promCfg := fmt.Sprintf("global:\n  scrape_interval: %s\nscrape_configs:\n  - job_name: gondolier\n    static_configs:\n      - targets: [%s]\n",
-		interval, strings.Join(targets, ", "))
+	tlsSecret := effectiveTLSSecret(gp)
+	var promCfg string
+	if tlsSecret != "" {
+		promCfg = fmt.Sprintf("global:\n  scrape_interval: %s\nscrape_configs:\n  - job_name: gondolier\n    scheme: https\n    tls_config:\n      ca_file: /etc/gondolier/tls/ca.crt\n      cert_file: /etc/gondolier/tls/tls.crt\n      key_file: /etc/gondolier/tls/tls.key\n    static_configs:\n      - targets: [%s]\n",
+			interval, strings.Join(targets, ", "))
+	} else {
+		promCfg = fmt.Sprintf("global:\n  scrape_interval: %s\nscrape_configs:\n  - job_name: gondolier\n    static_configs:\n      - targets: [%s]\n",
+			interval, strings.Join(targets, ", "))
+	}
 
 	cmName := resName + "-config"
+	cmData := map[string]string{
+		"prometheus.yml": promCfg,
+	}
 	cm := map[string]any{
 		"apiVersion": "v1",
 		"kind":       "ConfigMap",
@@ -169,9 +179,7 @@ func (r *Reconciler) reconcilePrometheus(ctx context.Context, ns, platformName, 
 			"labels":          labels,
 			"ownerReferences": owners,
 		},
-		"data": map[string]string{
-			"prometheus.yml": promCfg,
-		},
+		"data": cmData,
 	}
 	if _, err := r.Client.ApplyResource(ctx, fmt.Sprintf("/api/v1/namespaces/%s/configmaps", ns), cmName, cm); err != nil {
 		return err
@@ -198,6 +206,19 @@ func (r *Reconciler) reconcilePrometheus(ctx context.Context, ns, platformName, 
 		return err
 	}
 
+	promMounts := []map[string]any{
+		{"name": "config", "mountPath": "/etc/prometheus"},
+		{"name": "data", "mountPath": "/prometheus"},
+	}
+	promVolumes := []map[string]any{
+		{"name": "config", "configMap": map[string]any{"name": cmName}},
+		{"name": "data", "emptyDir": map[string]any{}},
+	}
+	if tlsSecret != "" {
+		promMounts = append(promMounts, map[string]any{"name": "tls", "mountPath": "/etc/gondolier/tls", "readOnly": true})
+		promVolumes = append(promVolumes, map[string]any{"name": "tls", "secret": map[string]any{"secretName": tlsSecret}})
+	}
+
 	dep := map[string]any{
 		"apiVersion": "apps/v1",
 		"kind":       "Deployment",
@@ -211,7 +232,12 @@ func (r *Reconciler) reconcilePrometheus(ctx context.Context, ns, platformName, 
 			"replicas": int32(1),
 			"selector": map[string]any{"matchLabels": labels},
 			"template": map[string]any{
-				"metadata": map[string]any{"labels": labels},
+				"metadata": map[string]any{
+					"labels": labels,
+					"annotations": map[string]string{
+						"gondolier.io/config-hash": hashStringMap(cmData),
+					},
+				},
 				"spec": map[string]any{
 					"containers": []map[string]any{
 						{
@@ -225,16 +251,10 @@ func (r *Reconciler) reconcilePrometheus(ctx context.Context, ns, platformName, 
 								"initialDelaySeconds": 5,
 								"periodSeconds":       5,
 							},
-							"volumeMounts": []map[string]any{
-								{"name": "config", "mountPath": "/etc/prometheus"},
-								{"name": "data", "mountPath": "/prometheus"},
-							},
+							"volumeMounts": promMounts,
 						},
 					},
-					"volumes": []map[string]any{
-						{"name": "config", "configMap": map[string]any{"name": cmName}},
-						{"name": "data", "emptyDir": map[string]any{}},
-					},
+					"volumes": promVolumes,
 				},
 			},
 		},
